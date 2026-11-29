@@ -42,7 +42,7 @@
             justify-content: center;
             padding: 20px;
             z-index: 9999;
-            transition: opacity 0.5s ease, visibility 0.5s ease;
+            transition: opacity 0.45s ease, visibility 0.45s ease;
         }
 
         .logo-loader-container {
@@ -52,7 +52,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            animation: floatUpEntrance 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: slideUpSmooth 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
 
         .spinning-ring {
@@ -84,7 +84,7 @@
             text-shadow: 0 2px 10px rgba(217, 4, 41, 0.8);
             letter-spacing: 0.5px;
             text-align: center;
-            animation: slideUpSmooth 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: slideUpSmooth 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
 
         .loading-bar {
@@ -94,20 +94,19 @@
             border-radius: 4px;
             margin-top: 14px;
             overflow: hidden;
-            animation: slideUpSmooth 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: slideUpSmooth 1s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
 
         .loading-progress {
             width: 0%;
             height: 100%;
             background: var(--primary-red);
-            animation: loadProgress 1.35s ease forwards;
+            animation: loadProgress 1.2s ease forwards;
         }
 
         @keyframes spin { 100% { transform: rotate(360deg); } }
         @keyframes pulseUp { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-4px) scale(1.03); } }
         @keyframes loadProgress { 100% { width: 100%; } }
-        @keyframes floatUpEntrance { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes slideUpSmooth { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: translateY(0); } }
 
         /* الهيدر */
@@ -195,6 +194,15 @@
             padding: 16px 12px;
         }
 
+        #categories-view {
+            display: block;
+        }
+
+        #items-view {
+            display: none;
+            animation: slideUpSmooth 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
         .chicken-top-mark {
             text-align: center;
             font-size: clamp(1.6rem, 6vw, 2rem);
@@ -277,11 +285,6 @@
         }
 
         /* عرض الأصناف داخل القسم */
-        #items-view {
-            display: none;
-            animation: slideUpSmooth 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-
         .back-btn {
             background: var(--card-black);
             color: var(--text-white);
@@ -629,16 +632,21 @@
         const db = getFirestore(app);
         const menuRef = doc(db, "restaurant", "menu_data");
         const mediaCol = collection(db, "restaurant", "menu_data", "media");
-        const CACHE_KEY = "wajibah_menu_cache_v3";
+        const CACHE_KEY = "wajibah_menu_cache_v4";
         const FALLBACK_IMG = "logo.jpg";
 
         let menuData = { categories: [] };
-        let currentOpenCategoryId = null;
 
         try {
             localStorage.removeItem("wajibah_menu_cache_v1");
             localStorage.removeItem("wajibah_menu_cache_v2");
+            localStorage.removeItem("wajibah_menu_cache_v3");
         } catch (e) {}
+
+        function ensureCategoriesViewFirst() {
+            document.getElementById("items-view").style.display = "none";
+            document.getElementById("categories-view").style.display = "block";
+        }
 
         function resolveImage(src) {
             return (typeof src === "string" && src.trim().length > 0) ? src : FALLBACK_IMG;
@@ -648,14 +656,11 @@
             const val = String(rawPrice ?? "").trim();
             if (!val) return "ل.س";
             if (/ل\.?\s*س|ليرة/i.test(val)) return val;
-            const numericPart = val.replace(/[^\d.,]/g, "");
-            if (numericPart && numericPart.replace(/[.,]/g, "").length > 0) {
-                return `${val} ل.س`;
-            }
             return `${val} ل.س`;
         }
 
         function renderInstantMenu() {
+            ensureCategoriesViewFirst();
             try {
                 const cached = localStorage.getItem(CACHE_KEY);
                 if (cached) {
@@ -721,9 +726,6 @@
 
                     if (freshStr !== oldStr) {
                         renderCategories();
-                        if (currentOpenCategoryId && document.getElementById("items-view").style.display === "block") {
-                            openCategory(currentOpenCategoryId, true);
-                        }
                     }
                 }
             } catch (error) {
@@ -732,6 +734,7 @@
         }
 
         function renderCategories() {
+            ensureCategoriesViewFirst();
             const container = document.getElementById("categories-container");
             container.innerHTML = "";
             if (!menuData.categories.length) {
@@ -743,7 +746,7 @@
                 const card = document.createElement("div");
                 card.className = "category-card";
                 card.style.animationDelay = `${Math.min(idx * 0.05, 0.35)}s`;
-                card.onclick = () => openCategory(cat.id, false);
+                card.onclick = () => openCategory(cat.id);
                 card.innerHTML = `
                     <div class="category-img-box">
                         <img src="${imgSrc}" alt="${cat.name}" decoding="async" onerror="this.src='${FALLBACK_IMG}'">
@@ -754,11 +757,10 @@
             });
         }
 
-        window.openCategory = function(catId, isSilentRefresh = false) {
+        window.openCategory = function(catId) {
             const category = menuData.categories.find(c => c.id === catId);
             if (!category) return;
 
-            currentOpenCategoryId = catId;
             document.getElementById("categories-view").style.display = "none";
             document.getElementById("items-view").style.display = "block";
             document.getElementById("current-category-title").textContent = category.name;
@@ -790,13 +792,10 @@
                 });
             }
 
-            if (!isSilentRefresh) {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         };
 
         window.showCategories = function() {
-            currentOpenCategoryId = null;
             document.getElementById("items-view").style.display = "none";
             document.getElementById("categories-view").style.display = "block";
         };
@@ -819,7 +818,7 @@
             const splash = document.getElementById("splash-screen");
             splash.style.opacity = "0";
             splash.style.visibility = "hidden";
-        }, 1400);
+        }, 1250);
     </script>
 </body>
 </html>
