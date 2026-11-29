@@ -555,14 +555,14 @@
             </div>
         </div>
         <div class="chicken-badge">
-            <span class="chicken-icon">🔥🍗</span>
+            <span class="chicken-icon">🍗</span>
             <span>فروج طازج</span>
         </div>
     </header>
 
     <div class="container">
         <div id="categories-view">
-            <div class="chicken-top-mark">🔥🍗🔥</div>
+            <div class="chicken-top-mark">🍗</div>
             <h2 class="section-heading">أقسام المنيو</h2>
             <div class="categories-grid" id="categories-container"></div>
         </div>
@@ -629,36 +629,38 @@
         const db = getFirestore(app);
         const menuRef = doc(db, "restaurant", "menu_data");
         const mediaCol = collection(db, "restaurant", "menu_data", "media");
-        const CACHE_KEY = "wajibah_menu_cache_v2";
+        const CACHE_KEY = "wajibah_menu_cache_v3";
         const FALLBACK_IMG = "logo.jpg";
 
-        const defaultMenuData = {
-            categories: [
-                {
-                    id: "cat_1",
-                    name: "فراريج",
-                    image: "https://images.unsplash.com/photo-1626645738196-c2a7c87a8f58?w=600&q=85",
-                    items: [
-                        { id: "i_1", name: "فروج مشوي عالفحم كامل", price: "85,000 ل.س", image: "https://images.unsplash.com/photo-1598103442097-8b74394b95c6?w=600&q=85" },
-                        { id: "i_2", name: "فروج بروستد مقرمش", price: "90,000 ل.س", image: "https://images.unsplash.com/photo-1626645738196-c2a7c87a8f58?w=600&q=85" }
-                    ]
-                }
-            ]
-        };
-
-        let menuData = defaultMenuData;
+        let menuData = { categories: [] };
         let currentOpenCategoryId = null;
+
+        try {
+            localStorage.removeItem("wajibah_menu_cache_v1");
+            localStorage.removeItem("wajibah_menu_cache_v2");
+        } catch (e) {}
 
         function resolveImage(src) {
             return (typeof src === "string" && src.trim().length > 0) ? src : FALLBACK_IMG;
         }
 
+        function formatSypPrice(rawPrice) {
+            const val = String(rawPrice ?? "").trim();
+            if (!val) return "ل.س";
+            if (/ل\.?\s*س|ليرة/i.test(val)) return val;
+            const numericPart = val.replace(/[^\d.,]/g, "");
+            if (numericPart && numericPart.replace(/[.,]/g, "").length > 0) {
+                return `${val} ل.س`;
+            }
+            return `${val} ل.س`;
+        }
+
         function renderInstantMenu() {
             try {
-                const cached = localStorage.getItem(CACHE_KEY) || localStorage.getItem("wajibah_menu_cache_v1");
+                const cached = localStorage.getItem(CACHE_KEY);
                 if (cached) {
                     const parsed = JSON.parse(cached);
-                    if (parsed && Array.isArray(parsed.categories) && parsed.categories.length) {
+                    if (parsed && Array.isArray(parsed.categories)) {
                         menuData = parsed;
                     }
                 }
@@ -703,6 +705,7 @@
                                     return {
                                         ...item,
                                         id: itemId,
+                                        price: formatSypPrice(item.price),
                                         image: itemImg
                                     };
                                 })
@@ -731,6 +734,10 @@
         function renderCategories() {
             const container = document.getElementById("categories-container");
             container.innerHTML = "";
+            if (!menuData.categories.length) {
+                container.innerHTML = `<div class="empty-items-note">لا توجد أقسام مضافة حالياً</div>`;
+                return;
+            }
             menuData.categories.forEach((cat, idx) => {
                 const imgSrc = resolveImage(cat.image);
                 const card = document.createElement("div");
@@ -765,17 +772,18 @@
             } else {
                 items.forEach((item, idx) => {
                     const imgSrc = resolveImage(item.image);
+                    const formattedPrice = formatSypPrice(item.price);
                     const card = document.createElement("div");
                     card.className = "item-card";
                     card.style.animationDelay = `${Math.min(idx * 0.04, 0.3)}s`;
-                    card.onclick = () => openModal(imgSrc, item.name, item.price);
+                    card.onclick = () => openModal(imgSrc, item.name, formattedPrice);
                     card.innerHTML = `
                         <div class="item-img-wrapper">
                             <img src="${imgSrc}" alt="${item.name}" decoding="async" onerror="this.src='${FALLBACK_IMG}'">
                         </div>
                         <div class="item-info">
                             <div class="item-name">${item.name}</div>
-                            <div><span class="item-price">${item.price}</span></div>
+                            <div><span class="item-price">${formattedPrice}</span></div>
                         </div>
                     `;
                     itemsContainer.appendChild(card);
@@ -796,7 +804,7 @@
         window.openModal = function(imgSrc, name, price) {
             document.getElementById("modal-img").src = resolveImage(imgSrc);
             document.getElementById("modal-caption").textContent = name;
-            document.getElementById("modal-price").textContent = price;
+            document.getElementById("modal-price").textContent = formatSypPrice(price);
             document.getElementById("image-modal").style.display = "flex";
         };
 
